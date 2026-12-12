@@ -90,10 +90,11 @@ def read_bytes(name):
         return None
 
 
-def download_url(name, original_name=None, expires=300):
-    """رابط تحميل مؤقت (سحابي فقط)."""
+def download_url(name, original_name=None, expires=300, inline=False):
+    """رابط تحميل مؤقت (سحابي فقط). inline=True يفتح الملف في المتصفح بدل تنزيله."""
     params = {'Bucket': _bucket(), 'Key': name}
     if original_name:
+        disposition = 'inline' if inline else 'attachment'
         params['ResponseContentDisposition'] = \
-            "attachment; filename*=UTF-8''" + quote(original_name)
+            disposition + "; filename*=UTF-8''" + quote(original_name)
     return _client().generate_presigned_url('get_object', Params=params, ExpiresIn=expires)

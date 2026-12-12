@@ -1,0 +1,10 @@
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if request.endpoint == 'tests_search' }}" href="{{ url_for('tests_search') }}">
+      <i class="bi bi-search"></i> بحث عن اختبار</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if request.endpoint == 'test_new' }}" href="{{ url_for('test_new') }}">
+      <i class="bi bi-plus-circle"></i> إضافة اختبار</a>
+  </li>
+</ul>

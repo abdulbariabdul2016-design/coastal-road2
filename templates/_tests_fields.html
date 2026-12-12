@@ -1,0 +1,49 @@
+{# قوائم منسدلة متسلسلة: نوع الاختبار ← المحطة ← الجهة (تُفعَّل كل قائمة بعد اختيار التي قبلها) #}
+<div class="col-md-3">
+  <label class="form-label">1) نوع الاختبار</label>
+  <select class="form-select" name="test_type" id="f_type" required>
+    <option value="">— اختر نوع الاختبار —</option>
+    {% for t in test_types %}<option value="{{ t }}" {{ 'selected' if t == sel_type }}>{{ t }}</option>{% endfor %}
+  </select>
+</div>
+<div class="col-md-3">
+  <label class="form-label">2) المحطة</label>
+  <select class="form-select" name="station" id="f_station" required>
+    <option value="">— اختر المحطة —</option>
+    {% for s in stations %}<option value="{{ s }}" {{ 'selected' if s == sel_station }}>{{ s }}</option>{% endfor %}
+  </select>
+</div>
+<div class="col-md-3">
+  <label class="form-label">3) اتجاه المحطة</label>
+  <select class="form-select" name="direction" id="f_dir" required>
+    <option value="">— اختر الاتجاه —</option>
+    {% for x in directions %}<option value="{{ x }}" {{ 'selected' if x == sel_direction }}>{{ x }}</option>{% endfor %}
+  </select>
+</div>
+<div class="col-md-3">
+  <label class="form-label">4) الجهة</label>
+  <select class="form-select" name="side" id="f_side" required>
+    <option value="">— اختر الجهة —</option>
+    {% for s in sides %}<option value="{{ s }}" {{ 'selected' if s == sel_side }}>{{ s }}</option>{% endfor %}
+  </select>
+</div>
+<script>
+(function () {
+  var t = document.getElementById('f_type'),
+      s = document.getElementById('f_station'),
+      r = document.getElementById('f_dir'),
+      d = document.getElementById('f_side');
+  function sync() {
+    s.disabled = !t.value;
+    if (!t.value) { s.value = ''; }
+    r.disabled = !s.value;
+    if (!s.value) { r.value = ''; }
+    d.disabled = !r.value;
+    if (!r.value) { d.value = ''; }
+  }
+  t.addEventListener('change', sync);
+  s.addEventListener('change', sync);
+  r.addEventListener('change', sync);
+  sync();
+})();
+</script>

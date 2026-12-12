@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}إضافة اختبار{% endblock %}
+{% block content %}
+<h3 class="mb-3">الاختبارات</h3>
+{% include '_tests_tabs.html' %}
+
+<div class="card mb-4"><div class="card-body">
+  <h5 class="mb-3">إضافة اختبار</h5>
+  <form method="post" enctype="multipart/form-data" class="row g-3">
+    {% set sel_type = request.args.get('test_type', '') %}
+    {% set sel_station = request.args.get('station', '') %}
+    {% set sel_direction = request.args.get('direction', '') %}
+    {% set sel_side = request.args.get('side', '') %}
+    {% include '_tests_fields.html' %}
+    <div class="col-md-6">
+      <label class="form-label">5) ملف الاختبار (PDF فقط، حتى 25 ميجابايت)</label>
+      <input class="form-control" type="file" name="file" accept=".pdf,application/pdf" required>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">ملاحظات (اختياري)</label>
+      <input class="form-control" name="notes" maxlength="500">
+    </div>
+    <div class="col-12">
+      <button class="btn btn-primary"><i class="bi bi-upload"></i> حفظ الاختبار</button>
+      <a class="btn btn-secondary" href="{{ url_for('tests_search') }}">رجوع</a>
+    </div>
+  </form>
+</div></div>
+
+{% if recent %}
+<h6 class="text-muted">آخر الاختبارات المضافة</h6>
+<div class="card"><div class="table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th>نوع الاختبار</th><th>المحطة</th><th>الاتجاه</th><th>الجهة</th><th>أضافه</th><th>التاريخ</th></tr></thead>
+    <tbody>
+    {% for r in recent %}
+    <tr><td>{{ r.test_type }}</td><td dir="ltr" class="text-end">{{ r.station }}</td><td>{{ r.direction or '-' }}</td><td>{{ r.side }}</td>
+        <td>{{ r.uploaded_by.full_name if r.uploaded_by else '-' }}</td><td>{{ r.created_at.strftime('%Y-%m-%d') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+{% endif %}
+{% endblock %}

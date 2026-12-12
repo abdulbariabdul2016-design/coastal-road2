@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}الاختبارات{% endblock %}
+{% block content %}
+<h3 class="mb-3">الاختبارات</h3>
+{% include '_tests_tabs.html' %}
+
+<div class="card mb-3"><div class="card-body">
+  <form method="get" action="{{ url_for('tests_search') }}" class="row g-3 align-items-end">
+    {% include '_tests_fields.html' %}
+    <div class="col-12">
+      <button class="btn btn-primary" name="search" value="1"><i class="bi bi-search"></i> بحث</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('tests_search') }}">مسح</a>
+    </div>
+  </form>
+</div></div>
+
+{% if results is not none %}
+  {% if results %}
+  <div class="alert alert-success">
+    <i class="bi bi-check-circle"></i>
+    تم العثور على {{ results|length }} اختبار: <strong>{{ sel_type }}</strong> — المحطة <strong dir="ltr">{{ sel_station }}</strong> — <strong>{{ sel_direction }}</strong> — الجهة <strong>{{ sel_side }}</strong>
+  </div>
+  <div class="card"><div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>نوع الاختبار</th><th>المحطة</th><th>الاتجاه</th><th>الجهة</th><th>ملاحظات</th><th>أضافه</th><th>التاريخ</th><th></th></tr></thead>
+      <tbody>
+      {% for r in results %}
+      <tr>
+        <td>{{ r.test_type }}</td>
+        <td dir="ltr" class="text-end">{{ r.station }}</td>
+        <td>{{ r.direction or '-' }}</td>
+        <td>{{ r.side }}</td>
+        <td>{{ r.notes or '-' }}</td>
+        <td>{{ r.uploaded_by.full_name if r.uploaded_by else '-' }}</td>
+        <td>{{ r.created_at.strftime('%Y-%m-%d') }}</td>
+        <td class="text-nowrap">
+          <a class="btn btn-sm btn-primary" href="{{ url_for('test_file', test_id=r.id) }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> عرض PDF</a>
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('test_file', test_id=r.id, download=1) }}">تحميل</a>
+          {% if current_user.is_admin or r.uploaded_by_id == current_user.id %}
+          <form class="d-inline" method="post" action="{{ url_for('test_delete', test_id=r.id) }}" onsubmit="return confirm('حذف الاختبار؟');">
+            <button class="btn btn-sm btn-outline-danger">حذف</button></form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div></div>
+  {% else %}
+  <div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle"></i>
+    لا يوجد اختبار <strong>{{ sel_type }}</strong> للمحطة <strong dir="ltr">{{ sel_station }}</strong> <strong>{{ sel_direction }}</strong> جهة <strong>{{ sel_side }}</strong>،
+    أي أنه لم يُنفَّذ أو لم يُرفع بعد.
+    <a class="alert-link" href="{{ url_for('test_new', test_type=sel_type, station=sel_station, direction=sel_direction, side=sel_side) }}">إضافة هذا الاختبار</a>
+  </div>
+  {% endif %}
+{% else %}
+  <div class="text-muted">اختر نوع الاختبار ثم المحطة ثم الاتجاه ثم الجهة، واضغط «بحث».</div>
+{% endif %}
+{% endblock %}

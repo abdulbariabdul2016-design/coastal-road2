@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}التقارير{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <h3 class="mb-0"><i class="bi bi-bar-chart-line"></i> التقارير</h3>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3><i class="bi bi-bar-chart-line"></i> التقارير</h3>
     {% if rtype == 'daily' %}
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#dailyReportModal">
         <i class="bi bi-plus-lg"></i> تقرير يومي جديد
@@ -14,7 +14,7 @@
     {% endif %}
 </div>
 
-<ul class="nav nav-pills mb-3 flex-wrap gap-1">
+<ul class="nav nav-pills mb-3">
     {% for key, label in REPORT_TYPES.items() %}
     <li class="nav-item">
         <a class="nav-link {{ 'active' if key == rtype }}" href="{{ url_for('reports_list', type=key) }}">التقارير {{ label }}ة</a>
@@ -35,20 +35,19 @@
 <table class="table table-hover bg-white shadow-sm align-middle">
     <thead class="table-light">
         {% if rtype == 'daily' %}
-        <tr><th>التاريخ</th><th>اسم الشخص</th><th>الحرارة</th><th>نوع العمل</th><th>المحطة</th><th>مرفقات</th><th>إجراءات</th></tr>
+        <tr><th>التاريخ</th><th>اسم الشخص</th><th>نوع العمل</th><th>المحطة</th><th>مرفقات</th><th>إجراءات</th></tr>
         {% else %}
         <tr><th>العنوان</th><th>الفترة</th><th>كاتب التقرير</th><th>مرفقات</th><th>إجراءات</th></tr>
         {% endif %}
     </thead>
     <tbody>
-        {% for r in reports if current_user.is_admin or r.created_by_id == current_user.id %}
+        {% for r in reports %}
         <tr>
             {% if rtype == 'daily' %}
             <td>{{ r.period_start }}</td>
             <td>{{ r.reporter_name or '-' }}</td>
-            <td>{% if r.temperature is not none %}{{ r.temperature }} °م{% else %}<span class="text-muted">-</span>{% endif %}</td>
             <td><span class="badge bg-primary">{{ r.work_type or '-' }}</span></td>
-            <td>{% if r.station_from and not r.station_to %}محطة {{ r.station_from }}{% elif r.station_from or r.station_to %}من {{ r.station_from or '-' }} إلى {{ r.station_to or '-' }}{% else %}<span class="text-muted">-</span>{% endif %}</td>
+            <td>{% if r.station_from or r.station_to %}من {{ r.station_from or '-' }} إلى {{ r.station_to or '-' }}{% else %}<span class="text-muted">-</span>{% endif %}</td>
             {% else %}
             <td>{{ r.title }}</td>
             <td>{{ r.period_start }}{% if r.period_start != r.period_end %} → {{ r.period_end }}{% endif %}</td>
@@ -63,22 +62,15 @@
             </td>
         </tr>
         {% else %}
-        <tr><td colspan="7" class="text-center text-muted py-4">لا توجد تقارير بعد</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">لا توجد تقارير بعد</td></tr>
         {% endfor %}
     </tbody>
 </table>
 </div>
 
 {% if rtype == 'daily' %}
-<style>
-  #dailyReportModal .modal-footer{position:sticky;bottom:0;background:#fff;z-index:2;border-top:1px solid #dee2e6}
-  #dailyReportModal .upload-box{border:2px dashed #0d6efd;border-radius:.75rem;background:#f4f8ff}
-  #dailyReportModal .upload-btn{font-size:1.05rem;padding:.7rem 1rem}
-  #dailyReportModal .form-control,#dailyReportModal .form-select{font-size:16px} /* يمنع تكبير الصفحة تلقائيًا في الآيفون */
-  @media (max-width:575.98px){ #dailyReportModal .modal-footer .btn{flex:1}}
-</style>
 <div class="modal fade" id="dailyReportModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <form method="POST" action="{{ url_for('report_new', type='daily') }}" enctype="multipart/form-data">
         <div class="modal-header">
@@ -87,75 +79,47 @@
         </div>
         <div class="modal-body">
           <div class="row g-3">
-            <div class="col-12 col-md-5">
+            <div class="col-md-8">
               <label class="form-label">1. اسم الشخص *</label>
               <input type="text" name="reporter_name" class="form-control" required value="{{ current_user.full_name }}">
             </div>
-            <div class="col-6 col-md-3">
-              <label class="form-label">2. درجة الحرارة *</label>
-              <div class="input-group">
-                <input type="number" name="temperature" class="form-control" step="0.1" min="-20" max="70" inputmode="decimal" placeholder="35" required>
-                <span class="input-group-text">°م</span>
-              </div>
-            </div>
-            <div class="col-6 col-md-4">
+            <div class="col-md-4">
               <label class="form-label">تاريخ التقرير</label>
               <input type="date" name="report_date" class="form-control" value="{{ today }}" required>
             </div>
             <div class="col-12">
-              <label class="form-label">3. نوع العمل *</label>
+              <label class="form-label">2. نوع العمل *</label>
               <select name="work_type" class="form-select" required>
                 <option value="" disabled selected>اختر نوع العمل</option>
                 {% for w in work_types %}<option value="{{ w }}">{{ w }}</option>{% endfor %}
-                {% if 'أعمال أخرى' not in work_types %}<option value="أعمال أخرى">أعمال أخرى</option>{% endif %}
               </select>
-              <div id="otherWorkBox" class="mt-2 d-none">
-                <input type="text" id="otherWorkInput" name="work_type_other" class="form-control" maxlength="100" placeholder="اكتب نوع العمل">
-              </div>
             </div>
-            <div class="col-6" id="stationFromBox">
-              <label class="form-label" id="stationFromLabel">4. المحطة من</label>
-              <input type="text" name="station_from" id="stationFromInput" class="form-control" maxlength="50" placeholder="12+500">
+            <div class="col-md-6">
+              <label class="form-label">3. المحطة من</label>
+              <input type="text" name="station_from" class="form-control" maxlength="50" placeholder="مثال: 12+500">
             </div>
-            <div class="col-6" id="stationToBox">
+            <div class="col-md-6">
               <label class="form-label">المحطة إلى</label>
-              <input type="text" name="station_to" id="stationToInput" class="form-control" maxlength="50" placeholder="13+200">
+              <input type="text" name="station_to" class="form-control" maxlength="50" placeholder="مثال: 13+200">
             </div>
             <div class="col-12">
-              <label class="form-label">5. تقرير المهندس حسب العمل *</label>
-              <textarea name="content" class="form-control" rows="5" required></textarea>
+              <label class="form-label">4. تقرير المهندس حسب العمل *</label>
+              <textarea name="content" class="form-control" rows="6" required></textarea>
             </div>
             <div class="col-12">
-              <label class="form-label">6. الملاحظات (إن وجدت)</label>
+              <label class="form-label">5. الملاحظات (إن وجدت)</label>
               <textarea name="notes" class="form-control" rows="3"></textarea>
             </div>
             <div class="col-12">
-              <div class="upload-box p-3">
-                <div class="fw-bold mb-2"><i class="bi bi-paperclip"></i> 7. المرفقات (صور، Word، PDF، Excel)</div>
-                <div class="row g-2">
-                  <div class="col-12 col-sm-6">
-                    <label for="attachInput" class="btn btn-primary w-100 upload-btn mb-0">
-                      <i class="bi bi-folder2-open"></i> اختيار ملفات
-                    </label>
-                  </div>
-                  <div class="col-12 col-sm-6">
-                    <label for="cameraInput" class="btn btn-outline-primary w-100 upload-btn mb-0">
-                      <i class="bi bi-camera"></i> التقاط صورة
-                    </label>
-                  </div>
-                </div>
-                <input type="file" id="attachInput" name="attachments" class="d-none" multiple
-                       accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt">
-                <input type="file" id="cameraInput" class="d-none" accept="image/*" capture="environment">
-                <div class="form-text mt-2">يمكنك الإضافة على دفعات وحذف أي ملف قبل الحفظ. الحد الأقصى لمجموع الحجم 25 ميجابايت.</div>
-                <ul id="attachList" class="list-group mt-2"></ul>
-                <div id="attachInfo" class="form-text"></div>
-              </div>
+              <label class="form-label">6. المرفقات (صور أو ملفات)</label>
+              <input type="file" name="attachments" class="form-control" multiple
+                     accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff,.pdf,.doc,.docx,.docm,.xls,.xlsx,.xlsm,.csv,.txt">
+              <div class="form-text">يمكن اختيار أكثر من ملف. الحد الأقصى لمجموع الحجم 25 ميجابايت.</div>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="submit" id="dailySubmit" class="btn btn-primary"><i class="bi bi-save"></i> حفظ التقرير</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> حفظ التقرير</button>
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
         </div>
       </form>
@@ -163,126 +127,4 @@
   </div>
 </div>
 {% endif %}
-{% endblock %}
-
-{% block extra_scripts %}
-<script>
-    // ملف style.css يجعل كل عناصر body ذات z-index:1 فتصبح النافذة داخل طبقة أدنى من الخلفية الباهتة.
-    // نقل النافذة لتكون ابنًا مباشرًا لـ body يحل المشكلة (كما توصي به وثائق Bootstrap).
-    const dailyModal = document.getElementById('dailyReportModal');
-    if (dailyModal) document.body.appendChild(dailyModal);
-</script>
-
-<script>
-    // إضافة المرفقات على دفعات (ملفات أو كاميرا) مع إمكانية الحذف قبل الحفظ
-    (function () {
-        const input = document.getElementById('attachInput');
-        const camera = document.getElementById('cameraInput');
-        if (!input) return;
-        const list = document.getElementById('attachList');
-        const info = document.getElementById('attachInfo');
-        const submitBtn = document.getElementById('dailySubmit');
-        const MAX = 25 * 1024 * 1024;
-        let dt;
-        try { dt = new DataTransfer(); } catch (e) { dt = null; }
-        if (!dt) {
-            // متصفح قديم: نعرض حقل الملفات الأصلي كما هو
-            input.classList.remove('d-none');
-            document.querySelectorAll('label[for="attachInput"],label[for="cameraInput"]').forEach(l => l.classList.add('d-none'));
-            return;
-        }
-        function fmt(n) {
-            return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-        }
-        function render() {
-            list.innerHTML = '';
-            let total = 0;
-            Array.from(dt.files).forEach((f, i) => {
-                total += f.size;
-                const li = document.createElement('li');
-                li.className = 'list-group-item d-flex justify-content-between align-items-center gap-2 py-2';
-                const name = document.createElement('span');
-                name.className = 'text-break';
-                name.textContent = f.name + ' (' + fmt(f.size) + ')';
-                const del = document.createElement('button');
-                del.type = 'button';
-                del.className = 'btn btn-sm btn-outline-danger flex-shrink-0';
-                del.innerHTML = '<i class="bi bi-x-lg"></i>';
-                del.onclick = () => {
-                    const next = new DataTransfer();
-                    Array.from(dt.files).forEach((x, j) => { if (j !== i) next.items.add(x); });
-                    dt = next;
-                    input.files = dt.files;
-                    render();
-                };
-                li.append(name, del);
-                list.appendChild(li);
-            });
-            const over = total > MAX;
-            info.textContent = dt.files.length ? dt.files.length + ' ملف • ' + fmt(total) : '';
-            if (over) info.textContent += ' — تجاوز الحد الأقصى (25 ميجابايت)';
-            info.className = 'form-text' + (over ? ' text-danger fw-bold' : '');
-            submitBtn.disabled = over;
-        }
-        function addFiles(files) {
-            Array.from(files).forEach(f => dt.items.add(f));
-            input.files = dt.files;
-            render();
-        }
-        input.addEventListener('change', () => {
-            // المتصفح يستبدل input.files بالاختيار الجديد، فنضيف الجديد إلى القائمة المتراكمة
-            const picked = Array.from(input.files).filter(f => !Array.from(dt.files).includes(f));
-            const old = Array.from(dt.files);
-            const keep = new DataTransfer();
-            old.forEach(f => keep.items.add(f));
-            picked.forEach(f => { if (!old.some(o => o.name === f.name && o.size === f.size && o.lastModified === f.lastModified)) keep.items.add(f); });
-            dt = keep; input.files = dt.files; render();
-        });
-        camera.addEventListener('change', () => { addFiles(camera.files); camera.value = ''; });
-    })();
-</script>
-<script>
-    // خيار "أعمال أخرى": يظهر حقل لكتابة نوع العمل ويُحفظ النص المكتوب كنوع للعمل
-    (function () {
-        const sel = document.querySelector('#dailyReportModal select[name="work_type"]');
-        if (!sel) return;
-        const box = document.getElementById('otherWorkBox');
-        const inp = document.getElementById('otherWorkInput');
-        const OTHER = 'أعمال أخرى';
-        const fromBox = document.getElementById('stationFromBox');
-        const toBox = document.getElementById('stationToBox');
-        const fromLabel = document.getElementById('stationFromLabel');
-        const toInput = document.getElementById('stationToInput');
-        function syncStation() {
-            // أعمال الغرف: رقم محطة واحد فقط بدل من/إلى
-            const single = /غرف|غرفة/.test(sel.value);
-            toBox.classList.toggle('d-none', single);
-            fromBox.classList.toggle('col-12', single);
-            fromBox.classList.toggle('col-6', !single);
-            fromLabel.textContent = single ? '4. رقم المحطة' : '4. المحطة من';
-            document.getElementById('stationFromInput').placeholder = single ? 'رقم المحطة، مثال: 12+500' : '12+500';
-            if (single) toInput.value = '';
-        }
-        sel.addEventListener('change', syncStation);
-        function sync() {
-            const other = sel.value === OTHER;
-            box.classList.toggle('d-none', !other);
-            inp.required = other;
-            if (other) inp.focus();
-        }
-        sel.addEventListener('change', sync);
-        sel.form.addEventListener('submit', function () {
-            if (sel.value === OTHER && inp.value.trim()) {
-                const opt = document.createElement('option');
-                opt.value = inp.value.trim();
-                opt.textContent = opt.value;
-                sel.appendChild(opt);
-                sel.value = opt.value;
-            }
-        });
-        document.getElementById('dailyReportModal').addEventListener('hidden.bs.modal', function () {
-            box.classList.add('d-none'); inp.required = false; inp.value = ''; syncStation();
-        });
-    })();
-</script>
 {% endblock %}

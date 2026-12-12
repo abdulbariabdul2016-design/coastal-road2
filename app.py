@@ -6,11 +6,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, date, timedelta
 from functools import wraps
 
-from urllib.parse import quote
-
 from flask import (
     Flask, render_template, redirect, url_for, flash, request,
-    send_from_directory, abort, jsonify, Response
+    send_from_directory, abort, jsonify
 )
 from sqlalchemy import inspect, text
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -22,9 +20,10 @@ from werkzeug.utils import secure_filename
 from config import Config
 import storage
 from models import (
-    db, User, Document, WorkRecord, Report, ReportAttachment, Message, OfficialLetter,
+    db, User, Document, WorkRecord, Report, ReportAttachment, Message,
     DOCUMENT_CATEGORIES, SIDES, WORK_STATUSES, WORK_TYPES,
-    PERMISSIONS, PERMISSION_KEYS, REPORT_TYPES
+    PERMISSIONS, PERMISSION_KEYS, REPORT_TYPES,
+    TestRecord, TEST_TYPES, TEST_STATIONS, TEST_DIRECTIONS
 )
 
 
@@ -46,6 +45,7 @@ def ensure_schema():
     insp = inspect(db.engine)
     wanted = {
         'user': [('permissions', 'TEXT')],
+        'test_record': [('direction', 'VARCHAR(30)')],
         'report': [('reporter_name', 'VARCHAR(150)'), ('work_type', 'VARCHAR(100)'),
                    ('station_from', 'VARCHAR(50)'), ('station_to', 'VARCHAR(50)'),
                    ('notes', 'TEXT')],
@@ -285,7 +285,8 @@ def create_app():
     @login_required
     def dashboard():
         for key, endpoint in (('map', 'map_view'), ('reports', 'reports_list'),
-                              ('messages', 'messages_list'), ('archive', 'archive_list')):
+                              ('messages', 'messages_list'), ('archive', 'archive_list'),
+                              ('tests', 'tests_search')):
             if current_user.can(key):
                 return redirect(url_for(endpoint))
         return render_template('no_access.html')
@@ -520,97 +521,6 @@ def create_app():
         return redirect(url_for('messages_list'))
 
     # ------------------------------------------------------------------
-    # الرسائل الرسمية (للأدمن فقط): موضوع، جهة مرسل إليها، رقم إشاري، تاريخ، نص، نسخ
-    # ------------------------------------------------------------------
-    def parse_letter_form():
-        subject = request.form.get('subject', '').strip()
-        addressee = request.form.get('addressee', '').strip()
-        ref_number = request.form.get('ref_number', '').strip()
-        body = request.form.get('body', '').strip()
-        cc = '\n'.join(l.strip() for l in request.form.get('cc', '').splitlines() if l.strip())
-        try:
-            letter_date = datetime.strptime(request.form.get('letter_date', ''), '%Y-%m-%d').date()
-        except ValueError:
-            letter_date = None
-        if not (subject and addressee and body and letter_date):
-            return None
-        return dict(subject=subject, addressee=addressee, ref_number=ref_number,
-                    body=body, cc=cc, letter_date=letter_date)
-
-    @app.route('/messages/letters')
-    @login_required
-    @permission_required('messages')
-    @admin_required
-    def messages_letters():
-        letters = OfficialLetter.query.order_by(OfficialLetter.letter_date.desc(),
-                                                OfficialLetter.id.desc()).all()
-        return render_template('letters.html', letters=letters)
-
-    @app.route('/messages/letters/new', methods=['GET', 'POST'])
-    @login_required
-    @admin_required
-    def message_letter_new():
-        if request.method == 'POST':
-            data = parse_letter_form()
-            if not data:
-                flash('أكمل الحقول المطلوبة: الموضوع، الجهة، التاريخ، نص الرسالة', 'danger')
-                return redirect(url_for('message_letter_new'))
-            letter = OfficialLetter(created_by_id=current_user.id, **data)
-            db.session.add(letter)
-            db.session.commit()
-            flash('تم حفظ الرسالة الرسمية', 'success')
-            return redirect(url_for('message_letter_view', letter_id=letter.id))
-        year = date.today().year
-        suggested = f'{year}/{OfficialLetter.query.count() + 1:03d}'
-        return render_template('letter_form.html', letter=None,
-                               today=date.today().isoformat(), suggested_ref=suggested)
-
-    @app.route('/messages/letters/<int:letter_id>/edit', methods=['GET', 'POST'])
-    @login_required
-    @admin_required
-    def message_letter_edit(letter_id):
-        letter = OfficialLetter.query.get_or_404(letter_id)
-        if request.method == 'POST':
-            data = parse_letter_form()
-            if not data:
-                flash('أكمل الحقول المطلوبة: الموضوع، الجهة، التاريخ، نص الرسالة', 'danger')
-                return redirect(url_for('message_letter_edit', letter_id=letter.id))
-            for key, value in data.items():
-                setattr(letter, key, value)
-            db.session.commit()
-            flash('تم تعديل الرسالة', 'success')
-            return redirect(url_for('message_letter_view', letter_id=letter.id))
-        return render_template('letter_form.html', letter=letter,
-                               today=date.today().isoformat(), suggested_ref='')
-
-    @app.route('/messages/letters/<int:letter_id>')
-    @login_required
-    @admin_required
-    def message_letter_view(letter_id):
-        letter = OfficialLetter.query.get_or_404(letter_id)
-        return render_template('letter_view.html', letter=letter)
-
-    @app.route('/messages/letters/<int:letter_id>/word')
-    @login_required
-    @admin_required
-    def message_letter_word(letter_id):
-        letter = OfficialLetter.query.get_or_404(letter_id)
-        html = render_template('letter_word.html', letter=letter)
-        name = quote(f'رسالة-{letter.ref_number or letter.id}'.replace('/', '-') + '.doc')
-        return Response(html, mimetype='application/msword', headers={
-            'Content-Disposition': f"attachment; filename*=UTF-8''{name}"})
-
-    @app.route('/messages/letters/<int:letter_id>/delete', methods=['POST'])
-    @login_required
-    @admin_required
-    def message_letter_delete(letter_id):
-        letter = OfficialLetter.query.get_or_404(letter_id)
-        db.session.delete(letter)
-        db.session.commit()
-        flash('تم حذف الرسالة الرسمية', 'info')
-        return redirect(url_for('messages_letters'))
-
-    # ------------------------------------------------------------------
     # الأرشفة (الملفات والأوراق المحفوظة)
     # ------------------------------------------------------------------
     @app.route('/archive')
@@ -707,6 +617,140 @@ def create_app():
         db.session.commit()
         flash('تم حذف العنصر من الأرشيف', 'info')
         return redirect(url_for('archive_list'))
+
+    # ------------------------------------------------------------------
+    # الاختبارات: بحث وإضافة (نوع الاختبار ← المحطة ← الجهة) وملف PDF
+    # ------------------------------------------------------------------
+    def test_type_names():
+        """أسماء الاختبارات: نفس العناوين المسجلة في الأرشفة (النوع «اختبار»)،
+        وإن لم يوجد شيء في الأرشفة بعد تُستخدم القائمة الافتراضية."""
+        rows = db.session.query(Document.title).filter(
+            Document.category == 'اختبار').order_by(Document.title).all()
+        names, seen = [], set()
+        for (title,) in rows:
+            name = ' '.join((title or '').split())
+            if name and name not in seen:
+                seen.add(name)
+                names.append(name)
+        return names or list(TEST_TYPES)
+
+    def read_test_choice(source):
+        """يقرأ الاختيارات ويعيدها مع هل هي كاملة وصحيحة."""
+        test_type = ' '.join((source.get('test_type') or '').split())
+        station = (source.get('station') or '').strip()
+        direction = (source.get('direction') or '').strip()
+        side = (source.get('side') or '').strip()
+        valid = (test_type in test_type_names() and station in TEST_STATIONS
+                 and direction in TEST_DIRECTIONS and side in SIDES)
+        return test_type, station, direction, side, valid
+
+    def tests_context(**extra):
+        return dict(test_types=test_type_names(), stations=TEST_STATIONS,
+                    directions=TEST_DIRECTIONS, sides=SIDES, **extra)
+
+    @app.route('/tests')
+    @login_required
+    @permission_required('tests')
+    def tests_search():
+        test_type, station, direction, side, valid = read_test_choice(request.args)
+        searched = request.args.get('search') == '1'
+        results = None
+        if searched:
+            if valid:
+                results = TestRecord.query.filter_by(
+                    test_type=test_type, station=station, direction=direction, side=side
+                ).order_by(TestRecord.created_at.desc()).all()
+            else:
+                flash('اختر نوع الاختبار ثم المحطة ثم الاتجاه ثم الجهة', 'warning')
+        return render_template('tests_search.html', results=results,
+                               sel_type=test_type, sel_station=station, sel_direction=direction, sel_side=side,
+                               **tests_context())
+
+    @app.route('/tests/new', methods=['GET', 'POST'])
+    @login_required
+    @permission_required('tests')
+    def test_new():
+        if request.method == 'POST':
+            test_type, station, direction, side, valid = read_test_choice(request.form)
+            notes = request.form.get('notes', '').strip() or None
+            file = request.files.get('file')
+
+            if not valid:
+                flash('اختر نوع الاختبار ثم المحطة ثم الاتجاه ثم الجهة', 'danger')
+                return redirect(url_for('test_new'))
+            if not file or not file.filename:
+                flash('اختر ملف PDF للاختبار', 'danger')
+                return redirect(url_for('test_new'))
+            if file_extension(file.filename) != 'pdf':
+                flash('المسموح برفع ملفات PDF فقط', 'danger')
+                return redirect(url_for('test_new'))
+            head = file.stream.read(5)
+            file.stream.seek(0)
+            if head != b'%PDF-':
+                flash('الملف ليس بصيغة PDF صحيحة', 'danger')
+                return redirect(url_for('test_new'))
+
+            stored_name = f'tests/{uuid.uuid4().hex}.pdf'
+            try:
+                storage.save_file(file.stream, stored_name, 'application/pdf')
+            except Exception:
+                app.logger.exception('فشل رفع ملف الاختبار')
+                flash('تعذر رفع الملف إلى التخزين. حاول مرة أخرى.', 'danger')
+                return redirect(url_for('test_new'))
+
+            record = TestRecord(test_type=test_type, station=station,
+                                direction=direction, side=side,
+                                notes=notes, stored_file_name=stored_name,
+                                original_file_name=display_name(file.filename),
+                                uploaded_by_id=current_user.id)
+            try:
+                db.session.add(record)
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                storage.delete_file(stored_name)
+                app.logger.exception('فشل حفظ سجل الاختبار')
+                flash('تعذر حفظ الاختبار. حاول مرة أخرى.', 'danger')
+                return redirect(url_for('test_new'))
+
+            flash(f'تم حفظ الاختبار: {test_type} - محطة {station} - {direction} - {side}', 'success')
+            return redirect(url_for('tests_search', test_type=test_type, station=station,
+                                    direction=direction, side=side, search=1))
+
+        recent = TestRecord.query.order_by(TestRecord.created_at.desc()).limit(10).all()
+        return render_template('test_form.html', recent=recent, **tests_context())
+
+    @app.route('/tests/<int:test_id>/file')
+    @login_required
+    @permission_required('tests')
+    def test_file(test_id):
+        record = TestRecord.query.get_or_404(test_id)
+        inline = request.args.get('download') != '1'
+        if storage.is_cloud():
+            return redirect(storage.download_url(record.stored_file_name,
+                                                 record.original_file_name,
+                                                 inline=inline))
+        return send_from_directory(storage.local_folder(), record.stored_file_name,
+                                   as_attachment=not inline,
+                                   download_name=record.original_file_name,
+                                   mimetype='application/pdf')
+
+    @app.route('/tests/<int:test_id>/delete', methods=['POST'])
+    @login_required
+    @permission_required('tests')
+    def test_delete(test_id):
+        record = TestRecord.query.get_or_404(test_id)
+        if not (current_user.is_admin or record.uploaded_by_id == current_user.id):
+            flash('لا تملك صلاحية حذف هذا الاختبار', 'danger')
+            return redirect(url_for('tests_search'))
+        back = url_for('tests_search', test_type=record.test_type,
+                       station=record.station, direction=record.direction or '',
+                       side=record.side, search=1)
+        storage.delete_file(record.stored_file_name)
+        db.session.delete(record)
+        db.session.commit()
+        flash('تم حذف الاختبار', 'info')
+        return redirect(back)
 
     # ------------------------------------------------------------------
     # الخريطة

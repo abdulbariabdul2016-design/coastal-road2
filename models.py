@@ -11,6 +11,7 @@ PERMISSIONS = [
     ('reports', 'التقارير'),
     ('messages', 'الرسائل'),
     ('archive', 'الأرشفة'),
+    ('tests', 'الاختبارات'),
 ]
 PERMISSION_KEYS = [key for key, _ in PERMISSIONS]
 
@@ -33,6 +34,27 @@ WORK_TYPES = [
     'Wearing Course',
 ]
 IMAGE_EXTENSIONS = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'}
+
+# أنواع الاختبارات (قائمة منسدلة). لإضافة نوع جديد أضف سطرًا هنا فقط.
+TEST_TYPES = [
+    'تحليل مناخلي (Sieve Analysis)',
+    'حدود أتربرج (Atterberg Limits)',
+    'بروكتور المعدل (Modified Proctor)',
+    'كثافة الحقل (Field Density)',
+    'نسبة تحمل كاليفورنيا (CBR)',
+    'مارشال (Marshall Test)',
+    'استخلاص البيتومين (Bitumen Extraction)',
+    'كثافة عينة الأسفلت (Core Density)',
+    'مقاومة ضغط الخرسانة (Concrete Cube)',
+    'اختبار آخر',
+]
+
+# اتجاه المحطة
+TEST_DIRECTIONS = ['اتجاه طرابلس', 'اتجاه القره بوللي']
+
+# محطات الطريق (0+000 إلى 49+600 كل 100 متر، وآخر محطة 49+612)
+# وهي نفس تسميات المحطات الموجودة في ملف الخريطة stations.kmz
+TEST_STATIONS = [f'{i // 10}+{(i % 10) * 100:03d}' for i in range(497)] + ['49+612']
 
 
 class User(db.Model, UserMixin):
@@ -182,20 +204,20 @@ class Message(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
-class OfficialLetter(db.Model):
-    """رسالة رسمية صادرة (تُنشأ من الأدمن وتُطبع أو تُحمَّل بصيغة Word)"""
+class TestRecord(db.Model):
+    """اختبار منفَّذ على محطة وجهة محددة، مع ملف PDF الخاص به"""
+    __test__ = False  # حتى لا يعتبره pytest صنف اختبارات
+
     id = db.Column(db.Integer, primary_key=True)
-    subject = db.Column(db.String(250), nullable=False)       # الموضوع
-    addressee = db.Column(db.String(250), nullable=False)     # الجهة المرسل إليها
-    ref_number = db.Column(db.String(100))                    # الرقم الإشاري
-    letter_date = db.Column(db.Date, nullable=False)          # التاريخ
-    body = db.Column(db.Text, nullable=False)                 # نص الرسالة
-    cc = db.Column(db.Text)                                   # الجهات المعنية بنسخة (جهة في كل سطر)
+    test_type = db.Column(db.String(100), nullable=False)
+    station = db.Column(db.String(20), nullable=False)
+    direction = db.Column(db.String(30))                 # اتجاه طرابلس / اتجاه القره بوللي
+    side = db.Column(db.String(10), nullable=False)     # يمين / يسار
+    notes = db.Column(db.Text)
 
-    created_by_id = db.Column(db.Integer, db.ForeignKey('user.id'))
-    created_by = db.relationship('User')
+    stored_file_name = db.Column(db.String(300), nullable=False)
+    original_file_name = db.Column(db.String(300), nullable=False)
+
+    uploaded_by_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    uploaded_by = db.relationship('User')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-
-    @property
-    def cc_list(self):
-        return [line.strip() for line in (self.cc or '').splitlines() if line.strip()]
